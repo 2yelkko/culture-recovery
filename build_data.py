@@ -45,6 +45,7 @@ def clean(label):
 
 
 records = []
+TOTAL = "문화예술·스포츠 관람률(전체)"   # 13세 이상 인구 중 지난 1년 동안 한 번이라도 관람한 사람의 비율
 
 
 def add(indicator, domain, kind, year, value, unit, source, group_type="전체", group="전체"):
@@ -54,16 +55,18 @@ def add(indicator, domain, kind, year, value, unit, source, group_type="전체",
                         group=group, year=int(year), value=value, unit=unit, source=source))
 
 
-# 01 · 관람률(전체·장르) · 사회조사 · 2007~2025, 2011년부터 사용(2007~2009 박물관·미술관 값이 불연속)
+# 01 · 관람률 전체와 관람자 중 장르 비중 · 사회조사 · 2007~2025, 2011년부터 사용(2007~2009 박물관·미술관 값이 불연속)
 rows = read_table(next(RAW.glob("01_*")))
 years = [int(y) for y in rows[0][1:] if y.isdigit()]
 src1 = "국가데이터처 사회조사(e-나라지표 F0163)"
 for label, vals in data_rows(rows, len(years)):
     label = clean(label)
-    name = "관람률(공연·전시·스포츠 전체)" if label == "전체" else f"{label} 관람률"
     for y, v in zip(years, vals):
         if y >= 2011:
-            add(name, "관람 참여", "참여율", y, v, "%", src1)
+            if label == "전체":
+                add(TOTAL, "관람 참여", "참여율", y, v, "%", src1)
+            else:   # 장르별 값은 관람한 사람 중 그 장르를 본 사람의 비중(복수응답)
+                add(f"{label} 비중(관람자 중)", "관람자 중 비중", "비중", y, v, "%", src1)
 
 # 02 · 관람률 성별·연령·소득별 · 2019·2021·2023·2025
 rows = read_table(next(RAW.glob("02_*")))
@@ -76,10 +79,12 @@ n = len(yrs) * len(cats)
 src2 = "국가데이터처 사회조사(e-나라지표 F0163)"
 for label, vals in data_rows(rows, n):
     label = clean(label)
-    name = "관람률(공연·전시·스포츠 전체)" if label == "전체" else f"{label} 관람률"
     for i, v in enumerate(vals):
         y, c = yrs[i // len(cats)], cats[i % len(cats)]
-        add(name, "관람 참여", "참여율", y, v, "%", src2, gtype[c], c)
+        if label == "전체":
+            add(TOTAL, "관람 참여", "참여율", y, v, "%", src2, gtype[c], c)
+        else:
+            add(f"{label} 비중(관람자 중)", "관람자 중 비중", "비중", y, v, "%", src2, gtype[c], c)
 
 # 03 · 인구 10만 명당 예술행사 수(공급) · 2015~2024
 rows = read_table(next(RAW.glob("03_*")))
@@ -140,6 +145,19 @@ for y in years:   # 내국인 = 합계 − 외국인(외국인은 유·무료 �
 df = pd.DataFrame(records)
 key = ["indicator", "group_type", "group", "year"]
 assert (df.groupby(key)["value"].nunique() == 1).all(), "겹치는 행의 값이 서로 다릅니다"   # 01·02표 '전체'가 겹침
-df = df.drop_duplicates(key).sort_values(["indicator", "group_type", "group", "year"]).reset_index(drop=True)
+df = df.drop_duplicates(key)
+
+# 인구 대비 장르 관람률 = 전체 관람률 × 관람자 중 장르 비중 ÷ 100 (연도·집단별로 계산)
+share = df[df["kind"] == "비중"]
+tot = df.loc[df["indicator"] == TOTAL, ["group_type", "group", "year", "value"]].rename(columns={"value": "total"})
+pop = share.merge(tot, on=["group_type", "group", "year"])
+assert len(pop) == len(share), "전체 관람률이 없는 연도·집단이 있습니다"
+pop["value"] = (pop["value"] * pop["total"] / 100).round(2)
+pop["indicator"] = pop["indicator"].str.replace(" 비중(관람자 중)", " 관람률(인구 대비)", regex=False)
+pop["domain"], pop["kind"] = "관람 참여", "참여율"
+pop["source"] = src1 + " · 전체 관람률×장르 비중 계산"
+df = pd.concat([df, pop.drop(columns="total")], ignore_index=True)
+
+df = df.sort_values(["indicator", "group_type", "group", "year"]).reset_index(drop=True)
 df.to_csv(OUT, index=False, encoding="utf-8-sig")
 print(f"저장: {OUT} · {len(df)}행 · 지표 {df['indicator'].nunique()}개")

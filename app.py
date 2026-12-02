@@ -16,7 +16,8 @@ BLUE, ORANGE, GRAY = "#0072B2", "#D55E00", "#6B7280"
 st.set_page_config(page_title="코로나 이후 문화생활 회복", layout="wide")
 st.title("코로나 이후 문화생활은 어디까지 회복했을까?")
 st.caption("출처: 국가데이터처 사회조사 · 영화진흥위원회 · 한국문화예술위원회 · 궁능원 관람통계(e-나라지표) · "
-           "2019년(코로나 직전)을 100으로 둔 지수 · 회복률은 선택한 연도 범위에서 지표마다 마지막으로 조사된 값")
+           "2019년(코로나 직전)을 100으로 둔 지수 · 회복률은 선택한 연도 범위에서 지표마다 마지막으로 조사된 값 · "
+           "장르별 관람률(인구 대비)은 전체 관람률 × 관람자 중 장르 비중으로 계산한 값")
 
 
 @st.cache_data
@@ -47,17 +48,19 @@ def baseline(s: pd.Series, year: int, mode: str):
 
 
 # ---------- 위젯 ----------
-ALL = [i for i in series if i != "궁·능원 유료 관람객"]
-DEFAULT = ["관람률(공연·전시·스포츠 전체)", "영화 관람률", "음악·연주회 관람률", "박물관 관람률",
+TOTAL = "문화예술·스포츠 관람률(전체)"
+ALL = [i for i in series if i != "궁·능원 유료 관람객" and "비중" not in i]   # '관람자 중 비중'은 회복 지수로 읽으면 오해가 생겨 제외
+DEFAULT = [TOTAL, "영화 관람률(인구 대비)", "음악·연주회 관람률(인구 대비)", "박물관 관람률(인구 대비)",
            "1인당 영화관람 횟수", "독서인구 비율", "궁·능원 관람객 합계", "예술행사 수(10만명당) 전체"]
 st.sidebar.header("조회 조건")
 picked = st.sidebar.multiselect("지표", ALL, default=DEFAULT)
 mode = st.sidebar.radio("회복의 기준", ["2019년 수준", "코로나 전 추세"],
-                        help="'코로나 전 추세'는 2019년까지 마지막 5개 관측치의 직선을 연장한 값입니다.")
+                        help="'코로나 전 추세'는 2019년까지 마지막 5개 관측치의 직선을 연장한 값입니다. "
+                             "코로나 전에 줄던 지표는 기준값이 낮아져 회복률이 크게 나옵니다.")
 yr0, yr1 = st.sidebar.select_slider("연도 범위", options=list(range(2011, 2026)), value=(2015, 2025))
 st.sidebar.subheader("집단별 비교")
-genres = ["관람률(공연·전시·스포츠 전체)", "영화 관람률", "음악·연주회 관람률", "연극·마당극·뮤지컬 관람률",
-          "무용 관람률", "박물관 관람률", "미술관 관람률", "스포츠 관람률"]
+genres = [TOTAL] + [f"{g} 관람률(인구 대비)" for g in
+                    ["영화", "음악·연주회", "연극·마당극·뮤지컬", "무용", "박물관", "미술관", "스포츠"]]
 g_ind = st.sidebar.selectbox("장르", genres)
 g_type = st.sidebar.selectbox("집단 구분", ["연령", "소득", "성별"])
 g_year = st.sidebar.selectbox("비교 연도", [2021, 2023, 2025], index=2)
@@ -72,7 +75,7 @@ for ind in picked:
     s = series[ind]
     for y, v in s.items():
         b = baseline(s, y, mode)
-        if pd.notna(b) and b != 0:
+        if pd.notna(b) and b > 0:
             rows.append(dict(indicator=ind, domain=domain[ind], year=y, value=v, index=v / b * 100))
 idx = pd.DataFrame(rows)
 view = idx[idx["year"].between(yr0, yr1)]
@@ -118,19 +121,20 @@ f2.add_vline(x=100, line_dash="dash", line_color=GRAY)
 f2.update_layout(legend_title_text="", margin=dict(t=60))
 left.plotly_chart(f2, width="stretch")
 
-mv = pd.DataFrame({k: series[k] for k in ["영화 관람률", "1인당 영화관람 횟수"]}).dropna()
-mv["관람자당 횟수"] = mv["1인당 영화관람 횟수"] / (mv["영화 관람률"] / 100)
+FILM = "영화 관람률(인구 대비)"
+mv = pd.DataFrame({k: series[k] for k in [FILM, "1인당 영화관람 횟수"]}).dropna()
+mv["관람자당 횟수"] = mv["1인당 영화관람 횟수"] / (mv[FILM] / 100)
 mv = mv.loc[[y for y in (2019, 2021, 2023) if y in mv.index]]
 rel = (mv / mv.loc[BASE] * 100).drop(index=BASE).rename(columns={
-    "영화 관람률": "영화를 본 사람 비율", "1인당 영화관람 횟수": "1인당 관람 횟수", "관람자당 횟수": "본 사람 1명당 횟수"})
+    FILM: "영화를 본 사람 비율", "1인당 영화관람 횟수": "1인당 관람 횟수", "관람자당 횟수": "본 사람 1명당 횟수"})
 rel = rel.reset_index(names="연도").melt("연도", var_name="측정", value_name="2019=100")
 rel["연도"] = rel["연도"].astype(str) + "년"
 f3 = px.bar(rel, x="측정", y="2019=100", color="연도", barmode="group", text_auto=".0f",
-            color_discrete_sequence=[ORANGE, BLUE], title="영화: 사람이 돌아왔나, 횟수가 돌아왔나(2019=100)")
+            color_discrete_sequence=[ORANGE, BLUE], title="영화: 보는 사람이 줄었나, 보는 횟수가 줄었나(2019=100)")
 f3.add_hline(y=100, line_dash="dash", line_color=GRAY)
 f3.update_layout(xaxis_title="", legend_title_text="", margin=dict(t=60))
 right.plotly_chart(f3, width="stretch")
-right.caption("본 사람 1명당 횟수 = 1인당 횟수 ÷ 영화 관람률. 인구 기준이 달라(총인구/13세 이상) 근사치입니다.")
+right.caption("1인당 횟수 = 영화를 본 사람 비율 × 본 사람 1명당 횟수. 횟수는 총인구, 비율은 13세 이상 기준이라 근사치입니다.")
 
 # ---------- 차트 4: 집단별 회복률 / 차트 5: 궁·능원 구성 ----------
 st.subheader("누가, 무엇으로 회복했나")
@@ -146,7 +150,7 @@ f4.add_hline(y=100, line_dash="dash", line_color=GRAY)
 f4.update_layout(margin=dict(t=60))
 f4.update_yaxes(rangemode="tozero")
 l2.plotly_chart(f4, width="stretch")
-l2.caption("작은 비율(무용 등)은 표본 변동이 커서 회복률이 크게 흔들릴 수 있습니다.")
+l2.caption("작은 비율(무용 등)은 표본 변동이 커서 회복률이 크게 흔들릴 수 있습니다. 집단별 값도 같은 방식(전체 × 비중)으로 계산했습니다.")
 
 pal = ["궁·능원 관람객 합계", "궁·능원 내국인 관람객(합계−외국인)", "궁·능원 외국인 관람객", "궁·능원 유료 관람객", "궁·능원 무료 관람객"]
 pk = pd.DataFrame({k.replace("궁·능원 ", ""): series[k] for k in pal})
@@ -171,23 +175,25 @@ def pct(ind, y):
 
 
 read_vs_trend = at("독서인구 비율", 2025) / baseline(series["독서인구 비율"], 2025, "코로나 전 추세") * 100
-total_ind = "관람률(공연·전시·스포츠 전체)"
-non_film = [g for g in genres[2:]]
-n_up = sum(pct(g, 2025) >= 100 for g in non_film)
+by_genre = {g.replace(" 관람률(인구 대비)", ""): pct(g, 2025) for g in genres[1:]}
+below = ", ".join(f"{k} {v:.0f}" for k, v in sorted(by_genre.items(), key=lambda kv: kv[1]) if v < 99.5)
+above = ", ".join(f"{k} {v:.0f}" for k, v in sorted(by_genre.items(), key=lambda kv: kv[1]) if v >= 99.5)
+film = mv / mv.loc[BASE] * 100          # 영화 분해(2019=100): 본 사람 비율 · 1인당 횟수 · 본 사람 1명당 횟수
 st.subheader("결론과 한계")
 cl, cr = st.columns(2)
 with cl:
     st.markdown("**결론: 어디까지 회복했나**")
     st.markdown(
-        f"- **회복 정도는 지표마다 다릅니다.** 2019년을 100으로 보면 궁·능원 관람객 {pct('궁·능원 관람객 합계', 2025):.0f}"
-        f"(2025), 음악·연주회 관람률 {pct('음악·연주회 관람률', 2025):.0f}(2025), "
+        f"- **회복 정도는 지표마다 다릅니다.** 2019년을 100으로 보면 궁·능원 관람객 {pct('궁·능원 관람객 합계', 2025):.0f}(2025), "
+        f"예술행사 수 {pct('예술행사 수(10만명당) 전체', 2024):.0f}(2024), 문화예술·스포츠 관람률 {pct(TOTAL, 2025):.0f}(2025), "
         f"1인당 영화관람 횟수 {pct('1인당 영화관람 횟수', 2024):.0f}(2024)입니다.\n"
-        f"- **영화는 사람은 돌아왔지만 횟수는 아닙니다.** 2023년 영화 관람률은 2019년의 {pct('영화 관람률', 2023):.0f}%, "
-        f"1인당 관람 횟수는 {pct('1인당 영화관람 횟수', 2023):.0f}%였습니다.\n"
-        f"- **전체 관람률은 아직 2019년에 못 미칩니다.** 공연·전시·스포츠 관람률은 2021년 {at(total_ind, 2021):.1f}%까지 떨어졌다가 "
-        f"2025년 {at(total_ind, 2025):.1f}%로 2019년({at(total_ind, 2019):.1f}%)의 {pct(total_ind, 2025):.0f}% 수준입니다. "
-        f"그런데 영화를 뺀 장르 {len(non_film)}개 중 {'모두' if n_up == len(non_film) else f'{n_up}개'}는 2019년 이상입니다. 장르별 값은 2019년 이상인데 '한 번이라도 본 사람'의 "
-        f"비율은 낮아, 관람이 일부 사람에게 더 몰렸을 가능성이 있지만 이 자료만으로는 확인할 수 없습니다.\n"
+        f"- **한 번이라도 관람한 사람은 아직 2019년보다 적습니다.** 관람률은 2021년 {at(TOTAL, 2021):.1f}%까지 떨어졌다가 "
+        f"2025년 {at(TOTAL, 2025):.1f}%로 올라왔지만 2019년({at(TOTAL, 2019):.1f}%)의 {pct(TOTAL, 2025):.0f}%입니다. "
+        f"인구 대비로 계산한 장르별 관람률(2019=100)은 100에 못 미치는 장르({below})와 100 이상인 장르({above})로 갈립니다.\n"
+        f"- **영화는 보는 사람도, 본 사람의 횟수도 줄었습니다.** 2023년 영화를 본 사람 비율은 2019년의 "
+        f"{film.loc[2023, FILM]:.0f}%, 본 사람 1명당 횟수는 {film.loc[2023, '관람자당 횟수']:.0f}%여서 1인당 횟수가 "
+        f"{film.loc[2023, '1인당 영화관람 횟수']:.0f}%에 그쳤습니다. 2021년에는 본 사람 비율이 {film.loc[2021, FILM]:.0f}%로 "
+        f"줄었지만 본 사람 1명당 횟수는 {film.loc[2021, '관람자당 횟수']:.0f}%였습니다.\n"
         f"- **궁·능원은 무료·외국인 관람객이 회복을 이끌었습니다.** 2019년 대비 유료 {pct('궁·능원 유료 관람객', 2025):.0f}%, "
         f"무료 {pct('궁·능원 무료 관람객', 2025):.0f}%, 외국인 {pct('궁·능원 외국인 관람객', 2025):.0f}%입니다.\n"
         f"- **독서는 '회복'보다 '추세'의 문제입니다.** 독서인구 비율은 2013년 {at('독서인구 비율', 2013):.1f}%에서 "
@@ -197,9 +203,10 @@ with cl:
 with cr:
     st.markdown("**한계: 이 결과를 어디까지 믿을 수 있나**")
     st.markdown(
-        "- 관람률과 독서인구 비율은 **표본조사이고 2년 주기**라서 2020년 값이 없습니다. 작은 비율(예: 무용 1~2%)은 변동이 큽니다.\n"
+        "- 관람률과 독서인구 비율은 **표본조사이고 2년 주기**라서 2020년 값이 없습니다. 작은 비율(예: 무용 1%대)은 변동이 큽니다.\n"
+        "- 장르별 관람률(인구 대비)은 공표된 '전체 관람률'과 '관람자 중 장르 비중'을 곱해 **직접 계산한 값**입니다. "
+        "공표값이 소수 첫째 자리까지라 계산값에 작은 오차가 있습니다.\n"
         "- 지표마다 조사 기관·대상·정의가 달라, 2019=100으로 맞춘 비교는 **대략적인 비교**입니다.\n"
-        "- 공연·전시·스포츠 '전체' 관람률에는 영화가 들어 있지 않습니다(표 주석 기준).\n"
         "- 영화 '본 사람 1명당 횟수'는 총인구와 13세 이상 인구가 섞인 **근사치**입니다.\n"
         "- 코로나 외의 요인은 분리하지 않아 **원인을 단정할 수 없습니다.** 회복은 '2019년과 비교한 수준'을 뜻합니다.")
 
