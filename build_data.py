@@ -56,7 +56,7 @@ def add(indicator, domain, kind, year, value, unit, source, group_type="전체",
 
 
 # 01 · 관람률 전체와 관람자 중 장르 비중 · 사회조사 · 2007~2025, 2011년부터 사용(2007~2009 박물관·미술관 값이 불연속)
-rows = read_table(next(RAW.glob("01_*")))
+rows = read_table(next(RAW.glob("01_*.html")))
 years = [int(y) for y in rows[0][1:] if y.isdigit()]
 src1 = "국가데이터처 사회조사(e-나라지표 F0163)"
 for label, vals in data_rows(rows, len(years)):
@@ -69,7 +69,7 @@ for label, vals in data_rows(rows, len(years)):
                 add(f"{label} 비중(관람자 중)", "관람자 중 비중", "비중", y, v, "%", src1)
 
 # 02 · 관람률 성별·연령·소득별 · 2019·2021·2023·2025
-rows = read_table(next(RAW.glob("02_*")))
+rows = read_table(next(RAW.glob("02_*.html")))
 yrs = [int(y) for y in rows[0] if y.isdigit()]
 cats = rows[1][: len(rows[1]) // len(yrs)]
 gtype = {"전체": "전체", "남자": "성별", "여자": "성별"}
@@ -87,7 +87,7 @@ for label, vals in data_rows(rows, n):
             add(f"{label} 비중(관람자 중)", "관람자 중 비중", "비중", y, v, "%", src2, gtype[c], c)
 
 # 03 · 인구 10만 명당 예술행사 수(공급) · 2015~2024
-rows = read_table(next(RAW.glob("03_*")))
+rows = read_table(next(RAW.glob("03_*.html")))
 years = [int(y) for y in rows[0] if y.isdigit()]
 src3 = "한국문화예술위원회 문화예술활동현황조사(e-나라지표 F0155)"
 for label, vals in data_rows(rows, len(years)):
@@ -98,7 +98,7 @@ for label, vals in data_rows(rows, len(years)):
             add(name, "공급", "행사 수", y, v, "건/10만명", src3)
 
 # 04 · 독서인구 비율 · 2007~2025, 2011년부터 사용
-rows = read_table(next(RAW.glob("04_*")))
+rows = read_table(next(RAW.glob("04_*.html")))
 years = [int(y) for y in rows[0][1:] if y.isdigit()]
 src4 = "국가데이터처 사회조사(e-나라지표 F0164)"
 for label, vals in data_rows(rows, len(years)):
@@ -108,7 +108,7 @@ for label, vals in data_rows(rows, len(years)):
                 add("독서인구 비율", "독서", "참여율", y, v, "%", src4)
 
 # 05 · 1인당 영화관람 횟수 · 2015~2024
-rows = read_table(next(RAW.glob("05_*")))
+rows = read_table(next(RAW.glob("05_*.html")))
 years = [int(y) for y in rows[0] if y.isdigit()]
 src5 = "영화진흥위원회 한국영화연감(e-나라지표 F0165)"
 for label, vals in data_rows(rows, len(years)):
@@ -118,7 +118,7 @@ for label, vals in data_rows(rows, len(years)):
         add(name, "영화", "빈도", y, v, "회/명", src5)
 
 # 06 · 문화시설 수(공급) · 2015~2024
-rows = read_table(next(RAW.glob("06_*")))
+rows = read_table(next(RAW.glob("06_*.html")))
 years = [int(y) for y in rows[0] if y.isdigit()]
 src6 = "문화체육관광부 공연예술조사·전국 문화기반시설 총람(e-나라지표 F0156)"
 for label, vals in data_rows(rows, len(years)):
@@ -127,7 +127,7 @@ for label, vals in data_rows(rows, len(years)):
             add(f"{clean(label)} 수", "공급", "시설 수", y, v, "개소", src6)
 
 # 07 · 궁·능원 관람객 · 2015~2025 (천 명)
-rows = read_table(next(RAW.glob("07_*")))
+rows = read_table(next(RAW.glob("07_*.html")))
 years = [int(y) for y in rows[0] if y.isdigit()]
 src7 = "문화체육관광부 국가유산청 궁능원 관람통계(e-나라지표 1674)"
 got = {}
@@ -161,3 +161,57 @@ df = pd.concat([df, pop.drop(columns="total")], ignore_index=True)
 df = df.sort_values(["indicator", "group_type", "group", "year"]).reset_index(drop=True)
 df.to_csv(OUT, index=False, encoding="utf-8-sig")
 print(f"저장: {OUT} · {len(df)}행 · 지표 {df['indicator'].nunique()}개")
+
+
+# ---------- 원자료 표를 CSV로도 저장 (data/raw/같은이름.csv) ----------
+# 표 모양 그대로(행 = 구분, 열 = 연도)이고 숫자의 쉼표만 뺐습니다. 값이 없는 칸("-")은 비워 둡니다.
+UNIT = {"01": "%", "02": "%", "03": "건(인구 10만 명당)", "04": "%", "05": "회", "06": "개소", "07": "천 명"}
+SRC = {"01": src1, "02": src2, "03": src3, "04": src4, "05": src5, "06": src6, "07": src7}
+
+
+def table_grid(path):
+    """머리글(연도, 있으면 집단)과 데이터 행을 돌려줍니다. 합쳐진 칸(rowspan·colspan)은 풀어서 채웁니다."""
+    text = path.read_text(encoding="utf-8")
+    trs = []
+    for tr in re.findall(r"(?s)<tr[^>]*>(.*?)</tr>", text):
+        cells = []
+        for tag, attr, inner in re.findall(r"(?s)<(t[hd])([^>]*)>(.*?)</t[hd]>", tr):
+            span = {k: int(v) for k, v in re.findall(r"(col|row)span\s*=\s*['\"]?(\d+)", attr)}
+            val = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", "", inner))).strip()
+            cells.append((tag, val, span.get("col", 1), span.get("row", 1)))
+        trs.append(cells)
+    depth = trs[0][0][2]                                    # 구분 열의 수
+    years = [c[1] for c in trs[0][1:] if c[1].isdigit()]
+    groups = [c[1] for c in trs[1] if c[1]]                 # 02표만 있음(성별·연령·소득)
+    header = [f"{y}_{g}" for y in years for g in groups[: len(groups) // len(years)]] if groups else years
+    carry = [("", 0)] * depth
+    out = []
+    for cells in trs:
+        vals = [c[1] for c in cells if c[0] == "td"]
+        if len(vals) != len(header):
+            continue
+        labels, col = [""] * depth, 0
+        for _, val, cs, rs in [c for c in cells if c[0] == "th"]:
+            while col < depth and carry[col][1] > 0:
+                col += 1
+            labels[col] = val
+            for j in range(cs):
+                if col + j < depth:
+                    carry[col + j] = (val if j == 0 else "", rs)
+            col += cs
+        for i in range(depth):                              # 위 행에서 내려온 상위 구분을 채움
+            if carry[i][1] > 0:
+                labels[i] = labels[i] or carry[i][0]
+                carry[i] = (carry[i][0], carry[i][1] - 1)
+        out.append(labels + [num(v) for v in vals])
+    return [f"구분{i + 1}" for i in range(depth)] + header, out
+
+
+for path in sorted(RAW.glob("*.html")):
+    cols, body = table_grid(path)
+    t = pd.DataFrame(body, columns=cols)
+    if path.name[:2] in ("06", "07"):                       # 개수·인원은 정수로 저장
+        t[cols[1:]] = t[cols[1:]].astype("Int64")
+    t["단위"], t["출처"] = UNIT[path.name[:2]], SRC[path.name[:2]]
+    t.to_csv(path.with_suffix(".csv"), index=False, encoding="utf-8-sig")
+    print(f"원자료 CSV: {path.with_suffix('.csv').name} · {len(t)}행 × {len(cols)}열")

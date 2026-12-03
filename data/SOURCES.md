@@ -3,12 +3,12 @@
 프로젝트 질문: **코로나 이후 문화생활은 어디까지 회복했을까?**
 
 모든 표는 e-나라지표(국가데이터처 운영, <https://www.index.go.kr>)의 통계표 화면이 사용하는 주소로 내려받았습니다.
-원본은 `raw/` 폴더에 HTML 그대로 보관했고, `../build_data.py`가 이를 `culture_recovery.csv` 한 파일로 정리합니다.
+원본은 `raw/` 폴더에 HTML 그대로 보관했고, 같은 이름의 `.csv`로도 저장해 두었습니다(표 모양 그대로, 행은 구분·열은 연도). `../build_data.py`가 HTML 원본을 읽어 `culture_recovery.csv` 한 파일로 정리하고 원자료 CSV도 함께 만듭니다.
 
 내려받은 주소 형식:
 `https://www.index.go.kr/unity/potal/eNara/sub/showStblGams3.do?stts_cd=<표코드>&idx_cd=<지표코드>&freq=Y&period=<시작>:<끝>`
 
-| raw 파일 | 내용 | 기간 | 원출처 | 지표 화면 |
+| raw 파일(.html, 같은 이름의 .csv) | 내용 | 기간 | 원출처 | 지표 화면 |
 |---|---|---|---|---|
 | `01_social_survey_attendance_by_genre_F016301.html` | 문화예술·스포츠 관람률(전체)와 관람자 중 장르별 비중 | 2007~2025, 2년 주기 | 국가데이터처 「사회조사」 | [F0163](https://www.index.go.kr/unity/potal/indicator/IndexInfo.do?clasCd=10&idxCd=F0163) |
 | `02_social_survey_attendance_by_group_F016302.html` | 같은 지표의 성별·연령별·소득별 값 | 2019·2021·2023·2025 | 국가데이터처 「사회조사」 | [F0163](https://www.index.go.kr/unity/potal/indicator/IndexInfo.do?clasCd=10&idxCd=F0163) |

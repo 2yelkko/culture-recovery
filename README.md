@@ -12,7 +12,7 @@
 | `app.py` | 대시보드(차트 5개, 입력 위젯 6개) |
 | `requirements.txt` | 서버가 설치할 패키지 |
 | `data/culture_recovery.csv` | 앱이 읽는 정리된 데이터(30개 지표, 1,173행) |
-| `data/raw/` | 내려받은 원자료 표(HTML) |
+| `data/raw/` | 내려받은 원자료 표(HTML 원본과 같은 내용의 CSV) |
 | `build_data.py` | 원자료를 CSV로 정리하는 스크립트 |
 
 ## 내 컴퓨터에서 실행
